@@ -16,7 +16,7 @@ const VoiceToFemaleInputSchema = z.object({
   audioDataUri: z
     .string()
     .describe(
-      "The audio data URI of the user's voice recording, must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'" // Corrected description
+      "The audio data URI of the user's voice recording, must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'"
     ),
 });
 export type VoiceToFemaleInput = z.infer<typeof VoiceToFemaleInputSchema>;
@@ -68,7 +68,7 @@ const voiceToFemaleFlow = ai.defineFlow(
   async input => {
     // Step 1: Transcribe the audio to text
     const {text: transcribedText} = await ai.generate({
-      model: 'googleai/gemini-2.0-flash', // A model that supports audio input for transcription
+      model: 'googleai/gemini-2.0-flash', 
       prompt: [
         {text: 'Bu ses kaydını yazıya dök.'},
         {media: {url: input.audioDataUri}}
@@ -88,11 +88,11 @@ const voiceToFemaleFlow = ai.defineFlow(
         responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: {voiceName: 'gemini-2.5-pro-female-tr'}, // Switched to a Turkish Female voice
+            prebuiltVoiceConfig: {voiceName: 'Leda'}, 
           },
         },
       },
-      prompt: transcribedText
+      prompt: `Bu metni akıcı ve doğal bir tonda, genç bir kadın sesiyle Türkçe olarak seslendir: "${transcribedText}"`
     });
 
     if (!media?.url) {

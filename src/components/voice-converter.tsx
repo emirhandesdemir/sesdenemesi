@@ -84,10 +84,11 @@ export default function VoiceConverter() {
                             }
                         } catch (error) {
                             console.error('Voice conversion error:', error);
+                            const errorMessage = error instanceof Error ? error.message : 'Bilinmeyen bir hata oluştu.';
                             toast({
                                 variant: 'destructive',
                                 title: 'Hata',
-                                description: 'Ses dönüştürme sırasında bir hata oluştu.',
+                                description: `Ses dönüştürme sırasında bir hata oluştu: ${errorMessage}`,
                             });
                             setTransformedAudioUrl(null);
                         } finally {
