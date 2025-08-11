@@ -16,7 +16,7 @@ const VoiceToFemaleInputSchema = z.object({
   audioDataUri: z
     .string()
     .describe(
-      "The audio data URI of the user's voice recording, must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'." // Corrected description
+      "The audio data URI of the user's voice recording, must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'" // Corrected description
     ),
 });
 export type VoiceToFemaleInput = z.infer<typeof VoiceToFemaleInputSchema>;
@@ -66,6 +66,20 @@ const voiceToFemaleFlow = ai.defineFlow(
     outputSchema: VoiceToFemaleOutputSchema,
   },
   async input => {
+    // Step 1: Transcribe the audio to text
+    const {text: transcribedText} = await ai.generate({
+      model: 'googleai/gemini-2.0-flash', // A model that supports audio input for transcription
+      prompt: [
+        {text: 'Transcribe this audio.'},
+        {media: {url: input.audioDataUri}}
+      ]
+    });
+
+    if (!transcribedText) {
+      throw new Error('Failed to transcribe audio.');
+    }
+
+    // Step 2: Convert the transcribed text to female voice
     const {media} = await ai.generate({
       model: 'googleai/gemini-2.5-flash-preview-tts',
       config: {
@@ -76,10 +90,7 @@ const voiceToFemaleFlow = ai.defineFlow(
           },
         },
       },
-      prompt: [
-        {text: 'Transform this voice recording into a natural sounding female voice.'},
-        {media: {url: input.audioDataUri}}
-      ]
+      prompt: transcribedText
     });
 
     if (!media) {
