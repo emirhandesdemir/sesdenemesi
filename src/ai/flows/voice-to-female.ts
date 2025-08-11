@@ -88,11 +88,11 @@ const voiceToFemaleFlow = ai.defineFlow(
         responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: {voiceName: 'Algenib'}, // This is a female voice preset
+            prebuiltVoiceConfig: {voiceName: 'gemini-2.5-pro-female-tr'}, // Switched to a Turkish Female voice
           },
         },
       },
-      prompt: `Lütfen bu metni genç, enerjik ve doğal bir kadın sesiyle, akıcı bir tonlama kullanarak Türkçe olarak seslendir: "${transcribedText}"`
+      prompt: transcribedText
     });
 
     if (!media?.url) {
