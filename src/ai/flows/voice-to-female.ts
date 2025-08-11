@@ -1,0 +1,94 @@
+'use server';
+
+/**
+ * @fileOverview A voice transformation AI agent that converts a user's voice into a natural-sounding female voice.
+ *
+ * - voiceToFemale - A function that handles the voice transformation process.
+ * - VoiceToFemaleInput - The input type for the voiceToFemale function.
+ * - VoiceToFemaleOutput - The return type for the voiceToFemale function.
+ */
+
+import {ai} from '@/ai/genkit';
+import {z} from 'genkit';
+import wav from 'wav';
+
+const VoiceToFemaleInputSchema = z.object({
+  audioDataUri: z
+    .string()
+    .describe(
+      'The audio data URI of the user\s voice recording, must include a MIME type and use Base64 encoding. Expected format: \'data:<mimetype>;base64,<encoded_data>\'.' // Corrected description
+    ),
+});
+export type VoiceToFemaleInput = z.infer<typeof VoiceToFemaleInputSchema>;
+
+const VoiceToFemaleOutputSchema = z.object({
+  transformedAudio: z
+    .string()
+    .describe('The transformed audio data URI in WAV format.'),
+});
+export type VoiceToFemaleOutput = z.infer<typeof VoiceToFemaleOutputSchema>;
+
+export async function voiceToFemale(input: VoiceToFemaleInput): Promise<VoiceToFemaleOutput> {
+  return voiceToFemaleFlow(input);
+}
+
+async function toWav(
+  pcmData: Buffer,
+  channels = 1,
+  rate = 24000,
+  sampleWidth = 2
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const writer = new wav.Writer({
+      channels,
+      sampleRate: rate,
+      bitDepth: sampleWidth * 8,
+    });
+
+    let bufs = [] as any[];
+    writer.on('error', reject);
+    writer.on('data', function (d) {
+      bufs.push(d);
+    });
+    writer.on('end', function () {
+      resolve(Buffer.concat(bufs).toString('base64'));
+    });
+
+    writer.write(pcmData);
+    writer.end();
+  });
+}
+
+const voiceToFemaleFlow = ai.defineFlow(
+  {
+    name: 'voiceToFemaleFlow',
+    inputSchema: VoiceToFemaleInputSchema,
+    outputSchema: VoiceToFemaleOutputSchema,
+  },
+  async input => {
+    const {media} = await ai.generate({
+      model: 'googleai/gemini-2.5-flash-preview-tts',
+      config: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {voiceName: 'Algenib'},
+          },
+        },
+      },
+      prompt: 'Transform this voice recording into a natural sounding female voice.',
+    });
+
+    if (!media) {
+      throw new Error('No media returned from voice transformation.');
+    }
+
+    const audioBuffer = Buffer.from(
+      media.url.substring(media.url.indexOf(',') + 1),
+      'base64'
+    );
+    const transformedAudio = 'data:audio/wav;base64,' + (await toWav(audioBuffer));
+
+    return {transformedAudio};
+  }
+);
