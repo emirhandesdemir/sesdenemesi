@@ -75,8 +75,6 @@ const voiceToFemaleFlow = ai.defineFlow(
       ]
     });
 
-    console.log('Transcribed Text:', transcribedText);
-
     if (!transcribedText || transcribedText.trim() === '') {
       throw new Error('Ses yazıya dökülemedi veya kayıt boş.');
     }

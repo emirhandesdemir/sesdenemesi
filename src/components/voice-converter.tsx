@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { voiceToFemale } from '@/ai/flows/voice-to-female';
-import { cn } from '@/lib/utils';
 import { Separator } from './ui/separator';
 
 export default function VoiceConverter() {
@@ -36,6 +35,31 @@ export default function VoiceConverter() {
             }
         };
     }, [originalAudio, transformedAudioUrl]);
+    
+    useEffect(() => {
+        const oAudio = originalAudioRef.current;
+        const tAudio = transformedAudioRef.current;
+    
+        const handleOriginalEnd = () => setOriginalPlaying(false);
+        const handleTransformedEnd = () => setTransformedPlaying(false);
+    
+        if (oAudio) {
+            oAudio.addEventListener('ended', handleOriginalEnd);
+        }
+        if (tAudio) {
+            tAudio.addEventListener('ended', handleTransformedEnd);
+        }
+    
+        return () => {
+             if (oAudio) {
+                oAudio.removeEventListener('ended', handleOriginalEnd);
+             }
+             if (tAudio) {
+                tAudio.removeEventListener('ended', handleTransformedEnd);
+             }
+        }
+    }, [originalAudio, transformedAudioUrl]);
+
 
     const handleReset = useCallback(() => {
         setIsRecording(false);
@@ -44,26 +68,33 @@ export default function VoiceConverter() {
             URL.revokeObjectURL(originalAudio.url);
         }
         setOriginalAudio(null);
+        if (transformedAudioUrl) {
+            URL.revokeObjectURL(transformedAudioUrl);
+        }
         setTransformedAudioUrl(null);
         setOriginalPlaying(false);
         setTransformedPlaying(false);
+        
+        originalAudioRef.current?.pause();
+        transformedAudioRef.current?.pause();
+
         audioChunksRef.current = [];
         if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
             mediaRecorderRef.current.stop();
         }
-    }, [originalAudio]);
+    }, [originalAudio, transformedAudioUrl]);
 
     const startRecording = useCallback(async () => {
         handleReset();
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                mediaRecorderRef.current = new MediaRecorder(stream);
+                mediaRecorderRef.current = new MediaRecorder(stream, { mimeType: 'audio/webm' });
                 mediaRecorderRef.current.ondataavailable = (event) => {
                     audioChunksRef.current.push(event.data);
                 };
                 mediaRecorderRef.current.onstop = async () => {
-                    const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/wav' });
+                    const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
                     const audioUrl = URL.createObjectURL(audioBlob);
                     setOriginalAudio({ url: audioUrl, blob: audioBlob });
                     audioChunksRef.current = [];
@@ -71,6 +102,7 @@ export default function VoiceConverter() {
 
                     // Start conversion immediately
                     setIsConverting(true);
+                    setTransformedAudioUrl(null);
                     const reader = new FileReader();
                     reader.readAsDataURL(audioBlob);
                     reader.onloadend = async () => {
@@ -78,7 +110,11 @@ export default function VoiceConverter() {
                         try {
                             const result = await voiceToFemale({ audioDataUri: base64Audio });
                             if (result.transformedAudio) {
-                                setTransformedAudioUrl(result.transformedAudio);
+                                // Convert base64 back to a blob to create an object URL
+                                const fetchRes = await fetch(result.transformedAudio);
+                                const blob = await fetchRes.blob();
+                                const url = URL.createObjectURL(blob);
+                                setTransformedAudioUrl(url);
                             } else {
                                 throw new Error('Dönüştürme başarısız oldu.');
                             }
@@ -87,7 +123,7 @@ export default function VoiceConverter() {
                             let errorMessage = 'Bilinmeyen bir hata oluştu.';
                              if (error instanceof Error) {
                                 if (error.message.includes('429')) {
-                                    errorMessage = 'Günlük ücretsiz kullanım kotasını aştınız. Lütfen daha sonra tekrar deneyin veya Google AI planınızı kontrol edin.';
+                                    errorMessage = 'Ücretsiz deneme limitinizi doldurdunuz. Devam etmek için lütfen Google AI planınızı yükseltin.';
                                 } else {
                                     errorMessage = error.message;
                                 }
@@ -95,7 +131,7 @@ export default function VoiceConverter() {
                             toast({
                                 variant: 'destructive',
                                 title: 'Hata',
-                                description: `Ses dönüştürme sırasında bir hata oluştu: ${errorMessage}`,
+                                description: errorMessage,
                             });
                             setTransformedAudioUrl(null);
                         } finally {
@@ -125,16 +161,16 @@ export default function VoiceConverter() {
 
     const togglePlay = (
         type: 'original' | 'transformed',
-        audioRef: React.RefObject<HTMLAudioElement>,
-        isPlaying: boolean,
-        setIsPlaying: React.Dispatch<React.SetStateAction<boolean>>
     ) => {
+        const audioRef = type === 'original' ? originalAudioRef : transformedAudioRef;
+        const isPlaying = type === 'original' ? isOriginalPlaying : isTransformedPlaying;
+        const setIsPlaying = type === 'original' ? setOriginalPlaying : setTransformedPlaying;
+
         if (audioRef.current) {
             if (isPlaying) {
                 audioRef.current.pause();
                 setIsPlaying(false);
             } else {
-                // Pause the other player if it's playing
                 if (type === 'original') {
                     transformedAudioRef.current?.pause();
                     setTransformedPlaying(false);
@@ -150,40 +186,17 @@ export default function VoiceConverter() {
         }
     };
     
-    useEffect(() => {
-        const oAudio = originalAudioRef.current;
-        const tAudio = transformedAudioRef.current;
-        if(oAudio) oAudio.onended = () => setOriginalPlaying(false);
-        if(tAudio) tAudio.onended = () => setTransformedPlaying(false);
-        return () => {
-             if(oAudio) oAudio.onended = null;
-             if(tAudio) tAudio.onended = null;
-        }
-    }, [originalAudio, transformedAudioUrl]);
-
-
     const handleDownload = useCallback(() => {
         if (transformedAudioUrl) {
-             fetch(transformedAudioUrl)
-                .then(res => res.blob())
-                .then(blob => {
-                    const url = window.URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.style.display = 'none';
-                    a.href = url;
-                    a.download = 'donusturulmus_ses.wav';
-                    document.body.appendChild(a);
-                    a.click();
-                    window.URL.revokeObjectURL(url);
-                    document.body.removeChild(a);
-                })
-                .catch(() => toast({
-                    variant: 'destructive',
-                    title: 'İndirme Hatası',
-                    description: 'Dosya indirilirken bir sorun oluştu.'
-                }));
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = transformedAudioUrl;
+            a.download = 'donusturulmus_ses.wav';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
         }
-    }, [transformedAudioUrl, toast]);
+    }, [transformedAudioUrl]);
 
     const RecordButton = () => (
         <div className="relative flex justify-center items-center">
@@ -263,19 +276,19 @@ export default function VoiceConverter() {
                 {(originalAudio || isConverting) && (
                     <div className="space-y-4">
                         <Separator />
-                        <AudioPlayer 
+                        {originalAudio && <AudioPlayer 
                             title="Orijinal Kayıt"
-                            url={originalAudio?.url || null}
+                            url={originalAudio.url}
                             audioRef={originalAudioRef}
                             isPlaying={isOriginalPlaying}
-                            onTogglePlay={() => togglePlay('original', originalAudioRef, isOriginalPlaying, setOriginalPlaying)}
-                        />
+                            onTogglePlay={() => togglePlay('original')}
+                        />}
                          <AudioPlayer 
                             title="Dönüştürülmüş Ses"
                             url={transformedAudioUrl}
                             audioRef={transformedAudioRef}
                             isPlaying={isTransformedPlaying}
-                            onTogglePlay={() => togglePlay('transformed', transformedAudioRef, isTransformedPlaying, setTransformedPlaying)}
+                            onTogglePlay={() => togglePlay('transformed')}
                             onDownload={handleDownload}
                             isConvertingPlayer={isConverting}
                         />
