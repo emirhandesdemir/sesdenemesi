@@ -16,7 +16,7 @@ const VoiceToFemaleInputSchema = z.object({
   audioDataUri: z
     .string()
     .describe(
-      'The audio data URI of the user\s voice recording, must include a MIME type and use Base64 encoding. Expected format: \'data:<mimetype>;base64,<encoded_data>\'.' // Corrected description
+      "The audio data URI of the user's voice recording, must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'." // Corrected description
     ),
 });
 export type VoiceToFemaleInput = z.infer<typeof VoiceToFemaleInputSchema>;
@@ -76,7 +76,10 @@ const voiceToFemaleFlow = ai.defineFlow(
           },
         },
       },
-      prompt: 'Transform this voice recording into a natural sounding female voice.',
+      prompt: [
+        {text: 'Transform this voice recording into a natural sounding female voice.'},
+        {media: {url: input.audioDataUri}}
+      ]
     });
 
     if (!media) {
