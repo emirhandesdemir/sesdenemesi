@@ -92,7 +92,7 @@ const voiceToFemaleFlow = ai.defineFlow(
           },
         },
       },
-      prompt: `Aşağıdaki metni genç bir kadın sesiyle, doğal ve akıcı bir tonlamayla Türkçe olarak seslendir: "${transcribedText}"`
+      prompt: `Lütfen bu metni genç, enerjik ve doğal bir kadın sesiyle, akıcı bir tonlama kullanarak Türkçe olarak seslendir: "${transcribedText}"`
     });
 
     if (!media?.url) {
