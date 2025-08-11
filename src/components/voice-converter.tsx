@@ -135,8 +135,14 @@ export default function VoiceConverter() {
                 setIsPlaying(false);
             } else {
                 // Pause the other player if it's playing
-                if (type === 'original') setTransformedPlaying(false);
-                else setOriginalPlaying(false);
+                if (type === 'original') {
+                    transformedAudioRef.current?.pause();
+                    setTransformedPlaying(false);
+                }
+                else {
+                    originalAudioRef.current?.pause();
+                    setOriginalPlaying(false);
+                }
                 
                 audioRef.current.play().catch(e => console.error("Play error:", e));
                 setIsPlaying(true);
