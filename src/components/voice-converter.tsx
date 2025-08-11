@@ -84,7 +84,14 @@ export default function VoiceConverter() {
                             }
                         } catch (error) {
                             console.error('Voice conversion error:', error);
-                            const errorMessage = error instanceof Error ? error.message : 'Bilinmeyen bir hata oluştu.';
+                            let errorMessage = 'Bilinmeyen bir hata oluştu.';
+                             if (error instanceof Error) {
+                                if (error.message.includes('429 Too Many Requests')) {
+                                    errorMessage = 'Günlük ücretsiz kullanım kotasını aştınız. Lütfen daha sonra tekrar deneyin veya Google AI planınızı kontrol edin.';
+                                } else {
+                                    errorMessage = error.message;
+                                }
+                            }
                             toast({
                                 variant: 'destructive',
                                 title: 'Hata',
