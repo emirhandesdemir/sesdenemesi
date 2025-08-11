@@ -86,7 +86,7 @@ export default function VoiceConverter() {
                             console.error('Voice conversion error:', error);
                             let errorMessage = 'Bilinmeyen bir hata oluştu.';
                              if (error instanceof Error) {
-                                if (error.message.includes('429 Too Many Requests')) {
+                                if (error.message.includes('429')) {
                                     errorMessage = 'Günlük ücretsiz kullanım kotasını aştınız. Lütfen daha sonra tekrar deneyin veya Google AI planınızı kontrol edin.';
                                 } else {
                                     errorMessage = error.message;
