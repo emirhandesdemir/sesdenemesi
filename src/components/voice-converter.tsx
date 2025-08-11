@@ -123,7 +123,7 @@ export default function VoiceConverter() {
                             let errorMessage = 'Bilinmeyen bir hata oluştu.';
                              if (error instanceof Error) {
                                 if (error.message.includes('429')) {
-                                    errorMessage = 'Ücretsiz deneme limitinizi doldurdunuz. Devam etmek için lütfen Google AI planınızı yükseltin.';
+                                    errorMessage = 'Test limitiniz doldu. Devam etmek için lütfen ödeme yapın.';
                                 } else {
                                     errorMessage = error.message;
                                 }
