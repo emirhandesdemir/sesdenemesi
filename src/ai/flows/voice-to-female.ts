@@ -75,8 +75,8 @@ const voiceToFemaleFlow = ai.defineFlow(
       ]
     });
 
-    if (!transcribedText) {
-      throw new Error('Failed to transcribe audio.');
+    if (!transcribedText || transcribedText.trim() === '') {
+      throw new Error('Failed to transcribe audio or transcription is empty.');
     }
 
     // Step 2: Convert the transcribed text to female voice
