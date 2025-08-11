@@ -75,6 +75,8 @@ const voiceToFemaleFlow = ai.defineFlow(
       ]
     });
 
+    console.log('Transcribed Text:', transcribedText);
+
     if (!transcribedText || transcribedText.trim() === '') {
       throw new Error('Failed to transcribe audio or transcription is empty.');
     }
@@ -93,7 +95,8 @@ const voiceToFemaleFlow = ai.defineFlow(
       prompt: transcribedText
     });
 
-    if (!media) {
+    if (!media?.url) {
+      console.error('TTS model returned no media for text:', transcribedText);
       throw new Error('No media returned from voice transformation.');
     }
 
