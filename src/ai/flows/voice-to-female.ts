@@ -70,7 +70,7 @@ const voiceToFemaleFlow = ai.defineFlow(
     const {text: transcribedText} = await ai.generate({
       model: 'googleai/gemini-2.0-flash', // A model that supports audio input for transcription
       prompt: [
-        {text: 'Transcribe this audio.'},
+        {text: 'Bu ses kaydını yazıya dök.'},
         {media: {url: input.audioDataUri}}
       ]
     });
@@ -78,7 +78,7 @@ const voiceToFemaleFlow = ai.defineFlow(
     console.log('Transcribed Text:', transcribedText);
 
     if (!transcribedText || transcribedText.trim() === '') {
-      throw new Error('Failed to transcribe audio or transcription is empty.');
+      throw new Error('Ses yazıya dökülemedi veya kayıt boş.');
     }
 
     // Step 2: Convert the transcribed text to female voice
@@ -88,16 +88,16 @@ const voiceToFemaleFlow = ai.defineFlow(
         responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: {voiceName: 'Algenib'},
+            prebuiltVoiceConfig: {voiceName: 'Algenib'}, // This is a female voice preset
           },
         },
       },
-      prompt: transcribedText
+      prompt: `Aşağıdaki metni genç bir kadın sesiyle, doğal ve akıcı bir tonlamayla Türkçe olarak seslendir: "${transcribedText}"`
     });
 
     if (!media?.url) {
       console.error('TTS model returned no media for text:', transcribedText);
-      throw new Error('No media returned from voice transformation.');
+      throw new Error('Yapay zeka ses üretemedi. Lütfen daha net bir kayıt yapmayı deneyin.');
     }
 
     const audioBuffer = Buffer.from(
