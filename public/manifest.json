@@ -1,0 +1,21 @@
+{
+  "name": "Sesten Kadına - Ses Dönüştürücü",
+  "short_name": "Sesten Kadına",
+  "description": "Yapay zeka ile sesinizi anında doğal bir kadın sesine dönüştürün.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#D8B4FE",
+  "theme_color": "#A855F7",
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
