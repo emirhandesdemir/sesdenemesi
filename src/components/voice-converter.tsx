@@ -25,64 +25,67 @@ export default function VoiceConverter() {
     const transformedAudioRef = useRef<HTMLAudioElement | null>(null);
     
     useEffect(() => {
-        // Cleanup URL objects when component unmounts
+        // Create or update the audio element when the URL changes
+        if (originalAudio?.url) {
+            if (!originalAudioRef.current) {
+                originalAudioRef.current = new Audio(originalAudio.url);
+                originalAudioRef.current.addEventListener('ended', () => setOriginalPlaying(false));
+            } else {
+                originalAudioRef.current.src = originalAudio.url;
+            }
+        }
+        // Cleanup function
         return () => {
+            if (originalAudioRef.current) {
+                originalAudioRef.current.removeEventListener('ended', () => setOriginalPlaying(false));
+                originalAudioRef.current.pause();
+                originalAudioRef.current = null;
+            }
             if (originalAudio) {
                 URL.revokeObjectURL(originalAudio.url);
+            }
+        };
+    }, [originalAudio]);
+
+    useEffect(() => {
+        // Create or update the audio element when the URL changes
+        if (transformedAudioUrl) {
+             if (!transformedAudioRef.current) {
+                transformedAudioRef.current = new Audio(transformedAudioUrl);
+                transformedAudioRef.current.addEventListener('ended', () => setTransformedPlaying(false));
+            } else {
+                transformedAudioRef.current.src = transformedAudioUrl;
+            }
+        }
+         // Cleanup function
+        return () => {
+             if (transformedAudioRef.current) {
+                transformedAudioRef.current.removeEventListener('ended', () => setTransformedPlaying(false));
+                transformedAudioRef.current.pause();
+                transformedAudioRef.current = null;
             }
             if (transformedAudioUrl) {
                 URL.revokeObjectURL(transformedAudioUrl);
             }
         };
-    }, [originalAudio, transformedAudioUrl]);
-    
-    useEffect(() => {
-        const oAudio = originalAudioRef.current;
-        const tAudio = transformedAudioRef.current;
-    
-        const handleOriginalEnd = () => setOriginalPlaying(false);
-        const handleTransformedEnd = () => setTransformedPlaying(false);
-    
-        if (oAudio) {
-            oAudio.addEventListener('ended', handleOriginalEnd);
-        }
-        if (tAudio) {
-            tAudio.addEventListener('ended', handleTransformedEnd);
-        }
-    
-        return () => {
-             if (oAudio) {
-                oAudio.removeEventListener('ended', handleOriginalEnd);
-             }
-             if (tAudio) {
-                tAudio.removeEventListener('ended', handleTransformedEnd);
-             }
-        }
-    }, [originalAudio, transformedAudioUrl]);
+    }, [transformedAudioUrl]);
 
 
     const handleReset = useCallback(() => {
         setIsRecording(false);
         setIsConverting(false);
-        if (originalAudio) {
-            URL.revokeObjectURL(originalAudio.url);
-        }
+        
         setOriginalAudio(null);
-        if (transformedAudioUrl) {
-            URL.revokeObjectURL(transformedAudioUrl);
-        }
         setTransformedAudioUrl(null);
+
         setOriginalPlaying(false);
         setTransformedPlaying(false);
         
-        originalAudioRef.current?.pause();
-        transformedAudioRef.current?.pause();
-
         audioChunksRef.current = [];
         if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
             mediaRecorderRef.current.stop();
         }
-    }, [originalAudio, transformedAudioUrl]);
+    }, []);
 
     const startRecording = useCallback(async () => {
         handleReset();
@@ -162,13 +165,13 @@ export default function VoiceConverter() {
     const togglePlay = (
         type: 'original' | 'transformed',
     ) => {
-        const audioRef = type === 'original' ? originalAudioRef : transformedAudioRef;
+        const audioRef = type === 'original' ? originalAudioRef.current : transformedAudioRef.current;
         const isPlaying = type === 'original' ? isOriginalPlaying : isTransformedPlaying;
         const setIsPlaying = type === 'original' ? setOriginalPlaying : setTransformedPlaying;
 
-        if (audioRef.current) {
+        if (audioRef) {
             if (isPlaying) {
-                audioRef.current.pause();
+                audioRef.pause();
                 setIsPlaying(false);
             } else {
                 if (type === 'original') {
@@ -180,7 +183,14 @@ export default function VoiceConverter() {
                     setOriginalPlaying(false);
                 }
                 
-                audioRef.current.play().catch(e => console.error("Play error:", e));
+                audioRef.play().catch(e => {
+                    console.error("Play error:", e)
+                    toast({
+                        variant: 'destructive',
+                        title: 'Oynatma Hatası',
+                        description: 'Ses dosyası oynatılamadı.'
+                    })
+                });
                 setIsPlaying(true);
             }
         }
@@ -221,10 +231,9 @@ export default function VoiceConverter() {
         </div>
     );
 
-    const AudioPlayer = ({ title, url, audioRef, isPlaying, onTogglePlay, onDownload, isConvertingPlayer }: {
+    const AudioPlayer = ({ title, url, isPlaying, onTogglePlay, onDownload, isConvertingPlayer }: {
         title: string,
         url: string | null,
-        audioRef: React.RefObject<HTMLAudioElement>,
         isPlaying: boolean,
         onTogglePlay: () => void,
         onDownload?: () => void,
@@ -242,7 +251,6 @@ export default function VoiceConverter() {
                     </div>
                 ) : (
                     url && <>
-                        <audio ref={audioRef} src={url} preload="auto" className="hidden" />
                         <div className="flex items-center justify-between">
                             <Button onClick={onTogglePlay} variant="ghost" size="icon">
                                 {isPlaying ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}
@@ -279,14 +287,12 @@ export default function VoiceConverter() {
                         {originalAudio && <AudioPlayer 
                             title="Orijinal Kayıt"
                             url={originalAudio.url}
-                            audioRef={originalAudioRef}
                             isPlaying={isOriginalPlaying}
                             onTogglePlay={() => togglePlay('original')}
                         />}
                          <AudioPlayer 
                             title="Dönüştürülmüş Ses"
                             url={transformedAudioUrl}
-                            audioRef={transformedAudioRef}
                             isPlaying={isTransformedPlaying}
                             onTogglePlay={() => togglePlay('transformed')}
                             onDownload={handleDownload}
