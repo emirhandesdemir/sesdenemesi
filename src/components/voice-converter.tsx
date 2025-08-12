@@ -1,12 +1,22 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Mic, StopCircle, Play, Pause, Download, Trash2, Loader2, Wand2 } from 'lucide-react';
+import { Mic, StopCircle, Play, Pause, Download, Trash2, Loader2, Wand2, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { voiceToFemale } from '@/ai/flows/voice-to-female';
 import { Separator } from './ui/separator';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
+
+const DAILY_LIMIT = 15;
+const USAGE_STORAGE_KEY = 'voiceConverterUsage';
+
+interface UsageData {
+    date: string; // YYYY-MM-DD
+    count: number;
+}
+
 
 export default function VoiceConverter() {
     const { toast } = useToast();
@@ -18,62 +28,69 @@ export default function VoiceConverter() {
 
     const [isOriginalPlaying, setOriginalPlaying] = useState(false);
     const [isTransformedPlaying, setTransformedPlaying] = useState(false);
+    const [remainingLimit, setRemainingLimit] = useState(DAILY_LIMIT);
 
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const audioChunksRef = useRef<Blob[]>([]);
     const originalAudioRef = useRef<HTMLAudioElement | null>(null);
     const transformedAudioRef = useRef<HTMLAudioElement | null>(null);
-    
-    useEffect(() => {
-        // Create or update the audio element when the URL changes
-        if (originalAudio?.url) {
-            if (!originalAudioRef.current) {
-                originalAudioRef.current = new Audio(originalAudio.url);
-                originalAudioRef.current.addEventListener('ended', () => setOriginalPlaying(false));
-            } else {
-                originalAudioRef.current.src = originalAudio.url;
+
+     // ---- QUOTA MANAGEMENT ----
+    const getUsageData = (): UsageData => {
+        try {
+            const storedData = localStorage.getItem(USAGE_STORAGE_KEY);
+            if (!storedData) return { date: new Date().toISOString().split('T')[0], count: 0 };
+            const data: UsageData = JSON.parse(storedData);
+            const today = new Date().toISOString().split('T')[0];
+            if (data.date !== today) {
+                // It's a new day, reset the count
+                return { date: today, count: 0 };
             }
+            return data;
+        } catch (error) {
+            console.error("Could not parse usage data:", error);
+            return { date: new Date().toISOString().split('T')[0], count: 0 };
         }
-        // Cleanup function
-        return () => {
-            if (originalAudioRef.current) {
-                originalAudioRef.current.removeEventListener('ended', () => setOriginalPlaying(false));
-                originalAudioRef.current.pause();
-                originalAudioRef.current = null;
-            }
-            if (originalAudio) {
-                URL.revokeObjectURL(originalAudio.url);
-            }
-        };
-    }, [originalAudio]);
+    };
+
+    const incrementUsage = () => {
+        const usageData = getUsageData();
+        usageData.count += 1;
+        localStorage.setItem(USAGE_STORAGE_KEY, JSON.stringify(usageData));
+        setRemainingLimit(DAILY_LIMIT - usageData.count);
+    };
 
     useEffect(() => {
-        // Create or update the audio element when the URL changes
-        if (transformedAudioUrl) {
-             if (!transformedAudioRef.current) {
-                transformedAudioRef.current = new Audio(transformedAudioUrl);
-                transformedAudioRef.current.addEventListener('ended', () => setTransformedPlaying(false));
-            } else {
-                transformedAudioRef.current.src = transformedAudioUrl;
-            }
-        }
-         // Cleanup function
-        return () => {
-             if (transformedAudioRef.current) {
-                transformedAudioRef.current.removeEventListener('ended', () => setTransformedPlaying(false));
-                transformedAudioRef.current.pause();
-                transformedAudioRef.current = null;
-            }
-            if (transformedAudioUrl) {
-                URL.revokeObjectURL(transformedAudioUrl);
-            }
-        };
-    }, [transformedAudioUrl]);
+        const usageData = getUsageData();
+        setRemainingLimit(DAILY_LIMIT - usageData.count);
+    }, []);
+    // ---- END QUOTA MANAGEMENT ----
 
+
+    const cleanupAudio = useCallback((type: 'original' | 'transformed') => {
+        if (type === 'original' && originalAudioRef.current) {
+            originalAudioRef.current.removeEventListener('play', () => setOriginalPlaying(true));
+            originalAudioRef.current.removeEventListener('pause', () => setOriginalPlaying(false));
+            originalAudioRef.current.removeEventListener('ended', () => setOriginalPlaying(false));
+            originalAudioRef.current.pause();
+            URL.revokeObjectURL(originalAudioRef.current.src);
+            originalAudioRef.current = null;
+        } else if (type === 'transformed' && transformedAudioRef.current) {
+            transformedAudioRef.current.removeEventListener('play', () => setTransformedPlaying(true));
+            transformedAudioRef.current.removeEventListener('pause', () => setTransformedPlaying(false));
+            transformedAudioRef.current.removeEventListener('ended', () => setTransformedPlaying(false));
+            transformedAudioRef.current.pause();
+            URL.revokeObjectURL(transformedAudioRef.current.src);
+            transformedAudioRef.current = null;
+        }
+    }, []);
 
     const handleReset = useCallback(() => {
         setIsRecording(false);
         setIsConverting(false);
+
+        cleanupAudio('original');
+        cleanupAudio('transformed');
         
         setOriginalAudio(null);
         setTransformedAudioUrl(null);
@@ -85,9 +102,18 @@ export default function VoiceConverter() {
         if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
             mediaRecorderRef.current.stop();
         }
-    }, []);
+    }, [cleanupAudio]);
 
     const startRecording = useCallback(async () => {
+        if (getUsageData().count >= DAILY_LIMIT) {
+             toast({
+                variant: 'destructive',
+                title: 'Limit Doldu',
+                description: "Test limitiniz doldu. Devam etmek için lütfen ödeme yapın.",
+            });
+            return;
+        }
+
         handleReset();
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
             try {
@@ -113,11 +139,8 @@ export default function VoiceConverter() {
                         try {
                             const result = await voiceToFemale({ audioDataUri: base64Audio });
                             if (result.transformedAudio) {
-                                // Convert base64 back to a blob to create an object URL
-                                const fetchRes = await fetch(result.transformedAudio);
-                                const blob = await fetchRes.blob();
-                                const url = URL.createObjectURL(blob);
-                                setTransformedAudioUrl(url);
+                                setTransformedAudioUrl(result.transformedAudio);
+                                incrementUsage();
                             } else {
                                 throw new Error('Dönüştürme başarısız oldu.');
                             }
@@ -162,37 +185,35 @@ export default function VoiceConverter() {
         }
     }, []);
 
-    const togglePlay = (
-        type: 'original' | 'transformed',
-    ) => {
-        const audioRef = type === 'original' ? originalAudioRef.current : transformedAudioRef.current;
+    const togglePlay = (type: 'original' | 'transformed') => {
+        const audioRef = type === 'original' ? originalAudioRef : transformedAudioRef;
+        const url = type === 'original' ? originalAudio?.url : transformedAudioUrl;
         const isPlaying = type === 'original' ? isOriginalPlaying : isTransformedPlaying;
         const setIsPlaying = type === 'original' ? setOriginalPlaying : setTransformedPlaying;
+        
+        if (!url) return;
 
-        if (audioRef) {
-            if (isPlaying) {
-                audioRef.pause();
-                setIsPlaying(false);
+        if (isPlaying) {
+            audioRef.current?.pause();
+            setIsPlaying(false);
+        } else {
+            // Stop the other audio if it's playing
+            if(type === 'original') {
+                transformedAudioRef.current?.pause();
+                setTransformedPlaying(false);
             } else {
-                if (type === 'original') {
-                    transformedAudioRef.current?.pause();
-                    setTransformedPlaying(false);
-                }
-                else {
-                    originalAudioRef.current?.pause();
-                    setOriginalPlaying(false);
-                }
-                
-                audioRef.play().catch(e => {
-                    console.error("Play error:", e)
-                    toast({
-                        variant: 'destructive',
-                        title: 'Oynatma Hatası',
-                        description: 'Ses dosyası oynatılamadı.'
-                    })
-                });
-                setIsPlaying(true);
+                originalAudioRef.current?.pause();
+                setOriginalPlaying(false);
             }
+
+            if (!audioRef.current || audioRef.current.src !== url) {
+                cleanupAudio(type);
+                audioRef.current = new Audio(url);
+                audioRef.current.addEventListener('play', () => setIsPlaying(true));
+                audioRef.current.addEventListener('pause', () => setIsPlaying(false));
+                audioRef.current.addEventListener('ended', () => setIsPlaying(false));
+            }
+            audioRef.current.play().catch(e => console.error("Error playing audio:", e));
         }
     };
     
@@ -207,6 +228,13 @@ export default function VoiceConverter() {
             document.body.removeChild(a);
         }
     }, [transformedAudioUrl]);
+    
+    useEffect(() => {
+        return () => {
+            cleanupAudio('original');
+            cleanupAudio('transformed');
+        }
+    }, [cleanupAudio]);
 
     const RecordButton = () => (
         <div className="relative flex justify-center items-center">
@@ -268,6 +296,7 @@ export default function VoiceConverter() {
     };
 
     return (
+        <div className="flex flex-col items-center space-y-4">
         <Card className="w-full max-w-md shadow-2xl shadow-primary/10">
             <CardHeader className="text-center">
                 <div className="flex justify-center mb-4">
@@ -275,6 +304,21 @@ export default function VoiceConverter() {
                 </div>
                 <CardTitle className="text-3xl font-bold">Sesten Kadına</CardTitle>
                 <CardDescription>Sesinizi kaydedin, yapay zeka ile sihirli bir dokunuşla kadın sesine dönüştürelim.</CardDescription>
+                
+                 <TooltipProvider>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <div className="!mt-4 text-sm font-medium text-primary flex items-center justify-center cursor-pointer">
+                                Günlük Kalan Hak: {remainingLimit} / {DAILY_LIMIT}
+                                <Info className="h-4 w-4 ml-2" />
+                            </div>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                            <p>Ücretsiz deneme sürümü günlük 15 dönüşüm ile sınırlıdır.</p>
+                        </TooltipContent>
+                    </Tooltip>
+                </TooltipProvider>
+
             </CardHeader>
             <CardContent className="space-y-6">
                 <div className="flex justify-center py-8">
@@ -310,5 +354,9 @@ export default function VoiceConverter() {
                  </CardFooter>
             )}
         </Card>
+        <p className="text-center text-sm text-muted-foreground mt-4">
+            Kodlayan ve Editleyen Baran
+        </p>
+        </div>
     );
 }
